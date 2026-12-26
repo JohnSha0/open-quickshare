@@ -1,0 +1,53 @@
+name: Build x86_64 deb (PR #46 + #47)
+
+on:
+  push:
+    branches:
+      - pr46-47-build
+  workflow_dispatch:
+
+jobs:
+  build_deb:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.97.0"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-directories: "${{ github.workspace }}/app/main/src-tauri/target"
+      - uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libdbus-1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev \
+            libsoup-3.0-dev libjavascriptcoregtk-4.1-dev libwebkit2gtk-4.1-dev
+
+      - name: Build deb (Vite + Tauri)
+        run: |
+          rm -rf app/main/src-tauri/target/release/bundle
+          cd app/main
+          pnpm install --frozen-lockfile || pnpm install
+          pnpm exec tauri build --bundles deb
+          ls -lh src-tauri/target/release/bundle/deb/
+
+      - name: Upload deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: open-quickshare-deb
+          path: app/main/src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
